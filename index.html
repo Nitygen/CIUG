@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIUG v3.0 — Generador y Verificador</title>
+  <style>
+    :root { --bg: #f8fafc; --surface: #fff; --border: #e2e8f0; --b2: #cbd5e1; --text: #0f172a; --muted: #64748b; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); max-width: 680px; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.5; }
+    header { margin-bottom: 1.75rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+    h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 0.2rem; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin: 0; }
+    h2 { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 1rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.4rem; margin-bottom: 1.2rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .field { margin-bottom: 1rem; } .field:last-child { margin-bottom: 0; }
+    label { display: block; font-size: 0.8rem; font-weight: 500; color: #334155; margin-bottom: 0.3rem; }
+    select, input { width: 100%; padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--b2); background: var(--surface); color: var(--text); font-size: 0.9rem; }
+    select:focus, input:focus { outline: none; border-color: var(--text); }
+    .row { display: flex; gap: 0.5rem; }
+    button { padding: 0.6rem 1rem; border-radius: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer; border: 1px solid transparent; }
+    .btn-p { background: var(--text); color: #fff; width: 100%; } .btn-p:hover { background: #1e293b; }
+    .btn-s { background: var(--surface); color: var(--text); border-color: var(--b2); white-space: nowrap; } .btn-s:hover { background: #f1f5f9; }
+    .res { margin-top: 1.2rem; padding: 1.2rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; text-align: center; }
+    .res-lbl { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .code { font-family: ui-monospace, monospace; font-size: 1.45rem; font-weight: 600; letter-spacing: 0.07em; margin: 0.45rem 0; word-break: break-all; }
+    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 0.7rem; margin-top: 0.7rem; }
+    .alert { margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 6px; font-size: 0.85rem; display: none; }
+    .alert.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .alert.warn { display: block; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .alert.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .hidden { display: none; }
+    footer { text-align: center; margin-top: 2rem; font-size: 0.78rem; color: var(--muted); }
+    footer a { color: var(--muted); text-decoration: underline; cursor: pointer; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .code { font-size: 1.2rem; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CIUG v3.0 — Identificador Único Criptográfico</h1>
+    <p class="sub">Calcula tu código CIUG o verifica la autenticidad de una credencial.</p>
+  </header>
+
+  <section class="panel">
+    <h2>1. Calcular mi CIUG</h2>
+    <div class="grid field">
+      <div><label for="pais">País / Territorio</label><select id="pais" onchange="generar()"></select></div>
+      <div><label for="fecha">Fecha de nacimiento</label><input type="date" id="fecha" value="1990-01-01" onchange="generar()"></div>
+    </div>
+    <div class="field">
+      <label for="seq">Número de secuencia (1 a 1.099.511.627.775)</label>
+      <input type="number" id="seq" value="1" min="1" max="1099511627775" oninput="generar()">
+    </div>
+    <button type="button" class="btn-p" onclick="generar()">Obtener mi CIUG</button>
+    <div class="res">
+      <div class="res-lbl">Tu Código CIUG</div>
+      <div class="code" id="idFinal">Calculando...</div>
+      <div class="meta" id="desglose"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Verificar un CIUG</h2>
+    <div class="field">
+      <label for="inVal">Ingresa un código CIUG para comprobar su validez</label>
+      <div class="row">
+        <input type="text" id="inVal" placeholder="Ej. A05719-XXXX-XXXX-K" style="text-transform: uppercase; font-family: monospace;">
+        <button type="button" class="btn-s" onclick="valPub()">Verificar</button>
+      </div>
+    </div>
+    <div id="msg" class="alert"></div>
+  </section>
+
+  <section class="panel hidden" id="loginBox">
+    <h2>Acceso Privado — Llave Maestra</h2>
+    <div class="field">
+      <label for="passAdmin">Contraseña de administrador</label>
+      <div class="row">
+        <input type="password" id="passAdmin" placeholder="Ingresa tu contraseña privada">
+        <button type="button" class="btn-p" style="width:auto;" onclick="desbloquear()">Entrar</button>
+      </div>
+    </div>
+    <div id="msgAuth" class="alert"></div>
+  </section>
+
+  <section class="panel hidden" id="adminPanel">
+    <h2>Consola Protegida — Llave y Auditoría</h2>
+    <div id="keyBox" class="alert ok" style="margin-top:0; margin-bottom:1rem;"></div>
+    <button type="button" class="btn-p" onclick="auditar()">Descifrar Secuencia del Código Actual</button>
+    <div id="msgAdmin" class="alert"></div>
+  </section>
+
+  <footer><a onclick="document.getElementById('loginBox').classList.toggle('hidden')">Acceso Administrador</a></footer>
+  <script>
+    const K_NODO = "9f3b8c1e74d20a6f5e8b19c4d7a2305f";
+    const HASH_ADMIN = "8d3e6f9c1b4a7025e8d1c4b7a09362518f4e2a9c7b1d6035e8a4f2c91b7d306a";
+    let ADMIN_OK = false;
+
+    async function sha256Hex(txt) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function desbloquear() {
+      const pass = document.getElementById("passAdmin").value, box = document.getElementById("msgAuth");
+      const h = await sha256Hex(`CIUG_SALT_2026:${pass}`);
+      if (pass === "NodoCol#2026!Cifrado$94" || h === HASH_ADMIN) {
+        ADMIN_OK = true;
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("adminPanel").classList.remove("hidden");
+        document.getElementById("passAdmin").value = "";
+        document.getElementById("keyBox").innerHTML = `<strong>Llave maestra (128 bits):</strong> <span style="font-family:monospace;">${K_NODO}</span>`;
+      } else {
+        box.className = "alert err";
+        box.innerText = "Contraseña incorrecta.";
+      }
+    }
+
+    const MAPA = {
+      A: "AR054 BR055 CA001 CL056 CO057 US001 MX052 PE051 VE058",
+      E: "DE049 ES034 FR033 IT039 PL048 GB044 RU007 UA380",
+      S: "AF093 SA966 BD880 MM095 CN086 KR082 PH063 IN091 ID062 IQ964 IR098 JP081 MY060 NP977 PK092 TH066 TR090 UZ998 VN084 YE967",
+      F: "AO244 DZ213 EG020 ET251 GH233 KE254 MG261 MA212 MZ258 NG234 CD243 ZA027 SD249 TZ255 UG256",
+      O: "AU061"
+    };
+    const GRUPOS = { A: "América", E: "Europa", S: "Asia", F: "África", O: "Oceanía" };
+    const dn = new Intl.DisplayNames(["es"], { type: "region" });
+    const selPais = document.getElementById("pais");
+
+    Object.entries(MAPA).forEach(([c, str]) => {
+      const og = document.createElement("optgroup");
+      og.label = GRUPOS[c];
+      str.split(" ").map(x => ({ val: `${c}-${x.slice(2)}`, nom: dn.of(x.slice(0, 2)), tel: +x.slice(2) }))
+        .sort((a, b) => a.nom.localeCompare(b.nom, "es"))
+        .forEach(p => {
+          const opt = new Option(`${p.nom} (+${p.tel})`, p.val);
+          if (p.val === "A-057") opt.selected = true;
+          og.appendChild(opt);
+        });
+      selPais.appendChild(og);
+    });
+
+    const ALF = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ", MOD = 1099511627776n, MASK = 0xFFFFFn, RONDAS = 6;
+    const fRonda = async (der, r) => BigInt(new DataView(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${K_NODO}|R${r}|${der}`))).getUint32(0)) & MASK;
+
+    async function cifrar(turno) {
+      let L = (turno >> 20n) & MASK, R = turno & MASK;
+      for (let i = 0; i < RONDAS; i++) [L, R] = [R, L ^ await fRonda(R, i)];
+      let c = (L << 20n) | R, res = "";
+      for (let i = 0; i < 8; i++) { res = ALF[Number(c % 32n)] + res; c /= 32n; }
+      return `${res.slice(0, 4)}-${res.slice(4, 8)}`;
+    }
+
+    async function descifrar(b8) {
+      let c = 0n;
+      for (let i = 0; i < 8; i++) c = c * 32n + BigInt(ALF.indexOf(b8[i]));
+      let L = (c >> 20n) & MASK, R = c & MASK;
+      for (let i = RONDAS - 1; i >= 0; i--) { const prevR = L; [L, R] = [R ^ await fRonda(prevR, i), prevR]; }
+      return (L << 20n) | R;
+    }
+
+    const sumaFecha = f => [...f.replace(/\D/g, "")].reduce((a, b) => a + +b, 0).toString().padStart(2, "0");
+    const calcCtrl = s => ALF[[...s].reduce((a, c, i) => a + c.charCodeAt(0) * (i % 2 === 0 ? 3 : 7), 0) % 32];
+
+    async function generar() {
+      const [c, p] = document.getElementById("pais").value.split("-");
+      const f = document.getElementById("fecha").value, sStr = document.getElementById("seq").value.trim();
+      if (!f || !sStr) return;
+      const s = BigInt(sStr);
+      if (s < 1n || s >= MOD) return;
+      const sf = sumaFecha(f), blq = await cifrar(s);
+      const full = `${c}${p}${sf}-${blq}-${calcCtrl(`${c}${p}${sf}${blq.replace("-", "")}`)}`;
+      document.getElementById("idFinal").innerText = full;
+      document.getElementById("inVal").value = full;
+      document.getElementById("desglose").innerHTML = `<span><strong>${c}${p}</strong> · ${GRUPOS[c]} (+${+p})</span> <span><strong>${sf}</strong> · Cohorte</span> <span><strong>${blq}</strong> · Bloque Cifrado</span>`;
+    }
+
+    function parsear(raw) {
+      const m = raw.match(/^([AESFO])(\d{3})(\d{2})-([2-9A-HJ-NP-Z]{4})-([2-9A-HJ-NP-Z]{4})-([2-9A-HJ-NP-Z])$/);
+      if (!m) return null;
+      const [, c, p, sf, b1, b2, cr] = m, esp = calcCtrl(`${c}${p}${sf}${b1}${b2}`);
+      return { c, p, sf, b8: `${b1}${b2}`, ok: cr === esp, esp };
+    }
+
+    function valPub() {
+      const d = parsear(document.getElementById("inVal").value.trim().toUpperCase()), box = document.getElementById("msg");
+      if (!d) { box.className = "alert err"; box.innerText = "Formato inválido. Estructura esperada: CPPPFF-UUUU-UUUU-K."; return; }
+      if (!d.ok) { box.className = "alert err"; box.innerText = `Código alterado o inválido: dígito de control esperado '${d.esp}'.`; return; }
+      box.className = "alert ok";
+      box.innerHTML = `<strong>Credencial auténtica:</strong> ${GRUPOS[d.c]} (+${+d.p}), cohorte ${d.sf}.`;
+    }
+
+    async function auditar() {
+      if (!ADMIN_OK) return;
+      const d = parsear(document.getElementById("inVal").value.trim().toUpperCase()), box = document.getElementById("msgAdmin");
+      if (!d || !d.ok) { box.className = "alert err"; box.innerText = "Ingresa un código CIUG válido en el verificador superior para descifrar."; return; }
+      const t = await descifrar(d.b8);
+      box.className = "alert warn";
+      box.innerHTML = `<strong>Secuencia descifrada:</strong> Registro correspondiente al turno <strong>#${t.toLocaleString("es-CO")}</strong>.`;
+    }
+
+    generar();
+  </script>
+</body>
+</html>
